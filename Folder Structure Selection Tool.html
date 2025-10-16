@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Folder Structure Viewer</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            padding: 30px;
+        }
+        
+        h1 {
+            color: #333;
+            margin-top: 0;
+            margin-bottom: 10px;
+        }
+        
+        .stats {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+        
+        .tree {
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+        
+        .tree-item {
+            margin: 2px 0;
+        }
+        
+        .tree-item-content {
+            display: flex;
+            align-items: center;
+            padding: 4px 8px;
+            border-radius: 4px;
+            transition: background-color 0.2s;
+        }
+        
+        .tree-item-content:hover {
+            background-color: #f0f0f0;
+        }
+        
+        .checkbox-box {
+            width: 20px;
+            height: 20px;
+            border: 2px solid #999;
+            border-radius: 3px;
+            margin-right: 8px;
+            cursor: pointer;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 14px;
+            user-select: none;
+            background: white;
+        }
+        
+        .checkbox-box.checked {
+            background: #4caf50;
+            border-color: #4caf50;
+            color: white;
+        }
+        
+        .checkbox-box.x-marked {
+            background: #f44336;
+            border-color: #f44336;
+            color: white;
+        }
+        
+        .toggle {
+            width: 20px;
+            height: 20px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 6px;
+            font-size: 12px;
+            color: #666;
+            flex-shrink: 0;
+            transition: transform 0.2s;
+            cursor: pointer;
+        }
+        
+        .folder-icon {
+            width: 18px;
+            margin-right: 8px;
+            flex-shrink: 0;
+        }
+        
+        .folder-name {
+            flex-grow: 1;
+            color: #333;
+            cursor: pointer;
+        }
+        
+        .doc-count {
+            margin-left: 12px;
+            padding: 2px 10px;
+            background: #e3f2fd;
+            color: #1976d2;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+            flex-shrink: 0;
+        }
+        
+        .children {
+            margin-left: 24px;
+            display: none;
+        }
+        
+        .children.expanded {
+            display: block;
+        }
+        
+        .tree-item.expanded > .tree-item-content .toggle {
+            transform: rotate(90deg);
+        }
+        
+        .leaf .toggle {
+            visibility: hidden;
+        }
+        
+        .controls {
+            margin-bottom: 20px;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        
+        button {
+            padding: 8px 16px;
+            background: #1976d2;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background-color 0.2s;
+        }
+        
+        button:hover {
+            background: #1565c0;
+        }
+        
+        button:active {
+            background: #0d47a1;
+        }
+
+        .upload-section {
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #f9f9f9;
+            border-radius: 8px;
+            border: 2px dashed #ccc;
+        }
+
+        .upload-section.loaded {
+            border-color: #4caf50;
+            background: #e8f5e9;
+        }
+
+        input[type="file"] {
+            margin-bottom: 10px;
+        }
+
+        .status {
+            margin-top: 10px;
+            font-size: 14px;
+            color: #666;
+        }
+
+        .status.success {
+            color: #4caf50;
+        }
+
+        .status.error {
+            color: #f44336;
+        }
+
+        .checked-count {
+            margin-left: 20px;
+            color: #4caf50;
+            font-weight: bold;
+        }
+
+        .x-count {
+            margin-left: 20px;
+            color: #f44336;
+            font-weight: bold;
+        }
+
+        .export-section {
+            margin-top: 10px;
+        }
+
+        button.secondary {
+            background: #757575;
+        }
+
+        button.secondary:hover {
+            background: #616161;
+        }
+
+        .save-indicator {
+            display: inline-block;
+            margin-left: 10px;
+            padding: 4px 8px;
+            background: #4caf50;
+            color: white;
+            border-radius: 4px;
+            font-size: 12px;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .save-indicator.show {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📁 Document Folder Structure</h1>
+        
+        <div class="upload-section" id="uploadSection">
+            <h3 style="margin-top:0">Upload Your Excel File (or use embedded data)</h3>
+            <input type="file" id="fileInput" accept=".xlsx,.xls" />
+            <div class="status" id="status">Using embedded data...</div>
+        </div>
+
+        <div class="stats">
+            <strong>Total Documents:</strong> <span id="totalDocs">0</span>
+            <span class="checked-count">
+                <strong>✓ Checked:</strong> <span id="checkedCount">0</span>
+            </span>
+            <span class="x-count">
+                <strong>✗ X-Marked:</strong> <span id="xCount">0</span>
+            </span>
+            <span class="save-indicator" id="saveIndicator">✓ Saved</span>
+        </div>
+        
+        <div class="controls">
+            <button id="expandBtn">Expand All</button>
+            <button id="collapseBtn">Collapse All</button>
+            <div class="export-section">
+                <button id="exportBtn" class="secondary">💾 Export Selections</button>
+                <button id="importBtn" class="secondary">📂 Import Selections</button>
+                <input type="file" id="importInput" accept=".json" style="display:none;">
+            </div>
+        </div>
+        
+        <div id="tree" class="tree"></div>
+    </div>
+
+    <script>
+        // EMBEDDED TREE DATA - Replace this with your actual data
+        let treeData = null;
+        
+        const STORAGE_KEY = 'folderTreeStates';
+        const folderStates = new Map(); // Store: 'blank', 'checked', 'x'
+        let saveTimeout = null;
+
+        // Load saved states from localStorage
+        function loadStates() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    folderStates.clear();
+                    Object.entries(parsed).forEach(([path, state]) => {
+                        folderStates.set(path, state);
+                    });
+                    console.log('Loaded', folderStates.size, 'saved folder states');
+                }
+            } catch (e) {
+                console.error('Error loading states:', e);
+            }
+        }
+
+        // Save states to localStorage (debounced)
+        function saveStates() {
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(() => {
+                try {
+                    const obj = Object.fromEntries(folderStates);
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(obj));
+                    showSaveIndicator();
+                } catch (e) {
+                    console.error('Error saving states:', e);
+                }
+            }, 500);
+        }
+
+        // Show save indicator
+        function showSaveIndicator() {
+            const indicator = document.getElementById('saveIndicator');
+            indicator.classList.add('show');
+            setTimeout(() => {
+                indicator.classList.remove('show');
+            }, 2000);
+        }
+
+        // Export states to file
+        function exportStates() {
+            const data = {
+                exportDate: new Date().toISOString(),
+                folderStates: Object.fromEntries(folderStates),
+                totalChecked: Array.from(folderStates.values()).filter(s => s === 'checked').length,
+                totalXMarked: Array.from(folderStates.values()).filter(s => s === 'x').length
+            };
+            
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `folder-selections-${new Date().toISOString().split('T')[0]}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        // Import states from file
+        function importStates(file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (data.folderStates) {
+                        folderStates.clear();
+                        Object.entries(data.folderStates).forEach(([path, state]) => {
+                            folderStates.set(path, state);
+                        });
+                        
+                        // Update all checkboxes
+                        document.querySelectorAll('.tree-item').forEach(item => {
+                            const path = getPathFromTreeItem(item);
+                            const box = item.querySelector(':scope > .tree-item-content .checkbox-box');
+                            if (box) {
+                                updateBoxVisual(box, folderStates.get(path) || 'blank');
+                            }
+                        });
+                        
+                        updateCounts();
+                        saveStates();
+                        alert(`Imported folder states successfully`);
+                    }
+                } catch (err) {
+                    alert('Error importing file: ' + err.message);
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // Get path from tree item (recursively build path)
+        function getPathFromTreeItem(item) {
+            const parts = [];
+            let current = item;
+            
+            while (current && current.classList.contains('tree-item')) {
+                const nameEl = current.querySelector(':scope > .tree-item-content .folder-name');
+                if (nameEl) {
+                    parts.unshift(nameEl.textContent);
+                }
+                current = current.parentElement?.closest('.tree-item');
+            }
+            
+            return '/' + parts.join('/');
+        }
+
+        // Update box visual based on state
+        function updateBoxVisual(box, state) {
+            box.className = 'checkbox-box';
+            box.textContent = '';
+            
+            if (state === 'checked') {
+                box.classList.add('checked');
+                box.textContent = '✓';
+            } else if (state === 'x') {
+                box.classList.add('x-marked');
+                box.textContent = '✗';
+            }
+        }
+
+        // Cycle through states: blank -> checked -> x -> blank
+        function cycleState(currentState) {
+            if (currentState === 'blank' || !currentState) return 'checked';
+            if (currentState === 'checked') return 'x';
+            if (currentState === 'x') return 'blank';
+            return 'blank';
+        }
+
+        // Set state for all children
+        function setStateForChildren(parentDiv, parentPath, state) {
+            const childrenContainer = parentDiv.querySelector(':scope > .children');
+            if (!childrenContainer) return;
+            
+            const childItems = childrenContainer.querySelectorAll(':scope > .tree-item');
+            childItems.forEach(childItem => {
+                const childPath = getPathFromTreeItem(childItem);
+                const box = childItem.querySelector(':scope > .tree-item-content .checkbox-box');
+                
+                if (box) {
+                    folderStates.set(childPath, state);
+                    updateBoxVisual(box, state);
+                }
+                
+                // Recursively set for grandchildren
+                setStateForChildren(childItem, childPath, state);
+            });
+        }
+
+        // Update counts
+        function updateCounts() {
+            const checkedCount = Array.from(folderStates.values()).filter(s => s === 'checked').length;
+            const xCount = Array.from(folderStates.values()).filter(s => s === 'x').length;
+            
+            document.getElementById('checkedCount').textContent = checkedCount;
+            document.getElementById('xCount').textContent = xCount;
+        }
+
+        function createTreeItem(node, path = '') {
+            const div = document.createElement('div');
+            div.className = 'tree-item';
+            const currentPath = path + '/' + node.name;
+            
+            const hasChildren = node.children && node.children.length > 0;
+            if (!hasChildren) {
+                div.classList.add('leaf');
+            }
+            
+            const content = document.createElement('div');
+            content.className = 'tree-item-content';
+            
+            // Custom checkbox box
+            const box = document.createElement('div');
+            box.className = 'checkbox-box';
+            const currentState = folderStates.get(currentPath) || 'blank';
+            updateBoxVisual(box, currentState);
+            
+            box.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const oldState = folderStates.get(currentPath) || 'blank';
+                const newState = cycleState(oldState);
+                
+                folderStates.set(currentPath, newState);
+                updateBoxVisual(box, newState);
+                
+                // Cascade to children
+                setStateForChildren(div, currentPath, newState);
+                
+                updateCounts();
+                saveStates();
+            });
+            
+            const toggle = document.createElement('span');
+            toggle.className = 'toggle';
+            toggle.textContent = hasChildren ? '▶' : '';
+            
+            const folderIcon = document.createElement('span');
+            folderIcon.className = 'folder-icon';
+            folderIcon.textContent = '📁';
+            
+            const name = document.createElement('span');
+            name.className = 'folder-name';
+            name.textContent = node.name;
+            
+            const count = document.createElement('span');
+            count.className = 'doc-count';
+            count.textContent = node.totalCount.toLocaleString();
+            
+            content.appendChild(box);
+            content.appendChild(toggle);
+            content.appendChild(folderIcon);
+            content.appendChild(name);
+            content.appendChild(count);
+            
+            div.appendChild(content);
+            
+            if (hasChildren) {
+                const childrenContainer = document.createElement('div');
+                childrenContainer.className = 'children';
+                
+                node.children.forEach(child => {
+                    childrenContainer.appendChild(createTreeItem(child, currentPath));
+                });
+                
+                div.appendChild(childrenContainer);
+                
+                toggle.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    toggleFolder(div);
+                });
+                
+                name.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    toggleFolder(div);
+                });
+            }
+            
+            return div;
+        }
+        
+        function toggleFolder(itemDiv) {
+            const childrenDiv = itemDiv.querySelector(':scope > .children');
+            if (childrenDiv) {
+                childrenDiv.classList.toggle('expanded');
+                itemDiv.classList.toggle('expanded');
+            }
+        }
+        
+        function expandAll() {
+            const items = document.querySelectorAll('.tree-item:not(.leaf)');
+            items.forEach(item => {
+                item.classList.add('expanded');
+                const children = item.querySelector(':scope > .children');
+                if (children) {
+                    children.classList.add('expanded');
+                }
+            });
+        }
+        
+        function collapseAll() {
+            const items = document.querySelectorAll('.tree-item');
+            items.forEach(item => {
+                item.classList.remove('expanded');
+                const children = item.querySelector(':scope > .children');
+                if (children) {
+                    children.classList.remove('expanded');
+                }
+            });
+        }
+        
+        function renderTree() {
+            const treeContainer = document.getElementById('tree');
+            const totalDocsSpan = document.getElementById('totalDocs');
+            
+            treeContainer.innerHTML = '';
+            
+            if (!treeData) {
+                treeContainer.textContent = 'Please upload your Excel file to view the folder structure.';
+                return;
+            }
+            
+            // Load saved states before rendering
+            loadStates();
+            
+            totalDocsSpan.textContent = treeData.totalCount.toLocaleString();
+            
+            treeData.children.forEach(child => {
+                treeContainer.appendChild(createTreeItem(child));
+            });
+            
+            updateCounts();
+        }
+
+        function processExcelFile(file) {
+            const reader = new FileReader();
+            const statusEl = document.getElementById('status');
+            
+            statusEl.textContent = 'Processing file...';
+            statusEl.className = 'status';
+            
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+                    
+                    const filepaths = jsonData.slice(1)
+                        .map(row => row[0])
+                        .filter(path => path && typeof path === 'string');
+                    
+                    class TreeNode {
+                        constructor(name) {
+                            this.name = name;
+                            this.children = [];
+                            this.documentCount = 0;
+                            this.totalCount = 0;
+                            this.childMap = new Map();
+                        }
+                    }
+                    
+                    const root = new TreeNode('ROOT');
+                    
+                    filepaths.forEach(filepath => {
+                        const parts = filepath.split('\\').filter(p => p.length > 0);
+                        let currentNode = root;
+                        
+                        for (let i = 0; i < parts.length; i++) {
+                            const part = parts[i];
+                            
+                            if (!currentNode.childMap.has(part)) {
+                                const newNode = new TreeNode(part);
+                                currentNode.childMap.set(part, newNode);
+                                currentNode.children.push(newNode);
+                            }
+                            
+                            currentNode = currentNode.childMap.get(part);
+                            
+                            if (i === parts.length - 1) {
+                                currentNode.documentCount++;
+                            }
+                        }
+                    });
+                    
+                    function calculateTotalCounts(node) {
+                        let total = node.documentCount;
+                        node.children.forEach(child => {
+                            total += calculateTotalCounts(child);
+                        });
+                        node.totalCount = total;
+                        delete node.childMap;
+                        return total;
+                    }
+                    
+                    calculateTotalCounts(root);
+                    treeData = root;
+                    
+                    // Log the JSON for embedding
+                    console.log('=== COPY THIS DATA FOR EMBEDDING ===');
+                    console.log('treeData = ' + JSON.stringify(root) + ';');
+                    console.log('=== END DATA ===');
+                    
+                    statusEl.textContent = `✓ Successfully loaded ${filepaths.length.toLocaleString()} file paths!`;
+                    statusEl.className = 'status success';
+                    document.getElementById('uploadSection').classList.add('loaded');
+                    
+                    renderTree();
+                    
+                } catch (error) {
+                    statusEl.textContent = `✗ Error: ${error.message}`;
+                    statusEl.className = 'status error';
+                    console.error('Error processing file:', error);
+                }
+            };
+            
+            reader.onerror = function() {
+                statusEl.textContent = '✗ Error reading file';
+                statusEl.className = 'status error';
+            };
+            
+            reader.readAsArrayBuffer(file);
+        }
+
+        // Event listeners
+        document.getElementById('fileInput').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                processExcelFile(file);
+            }
+        });
+        
+        document.getElementById('expandBtn').addEventListener('click', expandAll);
+        document.getElementById('collapseBtn').addEventListener('click', collapseAll);
+        
+        document.getElementById('exportBtn').addEventListener('click', exportStates);
+        document.getElementById('importBtn').addEventListener('click', function() {
+            document.getElementById('importInput').click();
+        });
+        document.getElementById('importInput').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                importStates(file);
+            }
+            e.target.value = '';
+        });
+        
+        // Initial render
+        renderTree();
+    </script>
+</body>
+</html>
